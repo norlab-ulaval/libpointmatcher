@@ -20,5 +20,5 @@ echo "[demo] === 3/3 gravity-constrained vs free ICP with known ground truth ===
 grep -v "PointToPlaneErrorMinimizer - minimization" /tmp/gravity.log
 
 echo
-if [ $rc -eq 0 ]; then echo "[demo] OVERALL RESULT: PASS"; else echo "[demo] OVERALL RESULT: FAIL"; fi
+if [[ $rc -eq 0 ]]; then echo "[demo] OVERALL RESULT: PASS"; else echo "[demo] OVERALL RESULT: FAIL"; fi
 exit $rc

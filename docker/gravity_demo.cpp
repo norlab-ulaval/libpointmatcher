@@ -15,16 +15,18 @@
 
 #include "pointmatcher/PointMatcher.h"
 #include <Eigen/Geometry>
+#include <array>
 #include <cmath>
 #include <fstream>
 #include <iostream>
 #include <random>
 #include <sstream>
+#include <stdexcept>
 #include <iomanip>
 
-typedef PointMatcher<float> PM;
-typedef PM::DataPoints DP;
-typedef PM::TransformationParameters TP;
+using PM = PointMatcher<float>;
+using DP = PM::DataPoints;
+using TP = PM::TransformationParameters;
 
 static const double RAD2DEG = 180.0 / M_PI;
 
@@ -39,11 +41,21 @@ static TP makePose(double roll, double pitch, double yaw, double x, double y, do
 	return T;
 }
 
-struct Err { double rot, tilt, trans; };
+struct Err {
+	double rot;
+	double tilt;
+	double trans;
+};
+
+// Thrown when the ICP config lacks the force4DOF switch the demo toggles.
+struct ConfigError : std::runtime_error {
+	using std::runtime_error::runtime_error;
+};
 
 static Err poseError(const TP& est, const TP& gt)
 {
-	Eigen::Matrix3f Re = est.topLeftCorner(3, 3), Rg = gt.topLeftCorner(3, 3);
+	Eigen::Matrix3f Re = est.topLeftCorner(3, 3);
+	Eigen::Matrix3f Rg = gt.topLeftCorner(3, 3);
 	Eigen::AngleAxisf d(Re.transpose() * Rg);
 	// tilt error = angle between the estimated and true gravity (z) axes
 	Eigen::Vector3f ze = Re.transpose() * Eigen::Vector3f::UnitZ();
@@ -58,7 +70,9 @@ static Err poseError(const TP& est, const TP& gt)
 
 static DP makeReading(const DP& ref, const TP& Tgt, double keepRatio, double noise, unsigned seed)
 {
-	std::mt19937 rng(seed);
+	// Fixed-seed PRNG on purpose: it only subsamples and adds synthetic noise to a
+	// test point cloud, and the demo must be deterministic. Not security-relevant.
+	std::mt19937 rng(seed); // NOSONAR (cpp:S2245)
 	std::uniform_real_distribution<float> U(0.f, 1.f);
 	std::normal_distribution<float> N(0.f, noise);
 	// reading expressed in the sensor frame: p_read = Tgt^-1 * p_ref
@@ -80,7 +94,7 @@ static PM::ICP makeIcp(const std::string& yaml, bool force4DOF)
 	std::string cfg = yaml;
 	const std::string key = "force4DOF: 1";
 	size_t p = cfg.find(key);
-	if (p == std::string::npos) throw std::runtime_error("config has no 'force4DOF: 1'");
+	if (p == std::string::npos) throw ConfigError("config has no 'force4DOF: 1'");
 	if (!force4DOF) cfg.replace(p, key.size(), "force4DOF: 0");
 	PM::ICP icp;
 	std::istringstream in(cfg);
@@ -110,12 +124,22 @@ int main(int argc, char** argv)
 	std::cout << std::fixed << std::setprecision(4);
 	std::cout << "[demo] reference: " << argv[2] << " (" << ref.getNbPoints() << " pts)\n";
 
-	struct Case { const char* name; double roll, pitch, yaw, x, y, z, keep, noise; };
-	const Case cases[] = {
+	struct Case {
+		const char* name;
+		double roll;
+		double pitch;
+		double yaw;
+		double x;
+		double y;
+		double z;
+		double keep;
+		double noise;
+	};
+	const std::array<Case, 3> cases = {{
 		{"A: 10deg yaw, 3/-2deg tilt, 1cm noise, 50% pts", 3, -2, 10, 0.5, 0.3, 0.1, 0.5, 0.01},
 		{"B: 15deg yaw, 5/4deg tilt, 3cm noise, 20% pts", 5, 4, 15, 0.8, -0.4, 0.2, 0.2, 0.03},
 		{"C: 20deg yaw, -6/5deg tilt, 5cm noise, 10% pts", -6, 5, 20, 1.0, 0.5, -0.2, 0.1, 0.05},
-	};
+	}};
 	bool pass = true;
 	int idx = 0;
 	for (const Case& c : cases) {
