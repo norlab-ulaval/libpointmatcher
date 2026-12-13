@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.15)
+project(gravity_demo CXX)
+find_package(libpointmatcher REQUIRED)
+add_executable(gravity_demo gravity_demo.cpp)
+target_link_libraries(gravity_demo ${libpointmatcher_LIBRARIES})
+target_include_directories(gravity_demo PRIVATE ${libpointmatcher_INCLUDE_DIRS})
